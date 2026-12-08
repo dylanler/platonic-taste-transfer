@@ -1,0 +1,204 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.78in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{natbib}
+\usepackage{microtype}
+\usepackage{caption}
+\usepackage{subcaption}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\title{\textbf{Zero-Gradient Platonic Taste Transfer Across LLM Families:\\High Geometric Alignment Masks a Position-Bias Mirage}}
+
+\author{
+  Dylan Ler \quad \textit{Independent Research}\\
+  \texttt{https://github.com/dylanler/platonic-taste-transfer}
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The Platonic Representation Hypothesis suggests that independently trained foundation models converge toward a shared latent geometry. Recent work demonstrates zero-gradient cross-model transfer of steering vectors and one-hop factual keys via simple linear maps. We ask whether a single closed-form Ridge regression between frozen mid-layer residual streams can transplant one large language model's aesthetic, literary, and moral \emph{taste} into a distinct frozen LLM family without gradient updates, and how taste transfer compares against factual transfer. Evaluating bidirectionally between \texttt{Qwen2.5-7B-Instruct} ($d{=}3584$, 28 layers) and \texttt{OLMo-2-1124-7B-Instruct} ($d{=}4096$, 32 layers) across a 200-item paired taste benchmark (prose style, poetry, UI/design critique, moral dilemmas) and a 100-item factual control set using 600 disjoint unlabeled alignment prompts, we uncover a striking methodological mirage. On standard single-order $(A,B)$ forced-choice evaluation, closed-form Ridge grafting (\texttt{Qwen2.5-7B} $\to$ \texttt{OLMo-2-7B}, L21$\to$L12, $\alpha{=}0.60$) appears to succeed dramatically: achieving a \textbf{74.0\%} taste disagreement flip rate (95\% CI $[64.4\%, 83.6\%]$) vs.\ \textbf{30.1\%} for shuffled-alignment Ridge ($p{=}0.0002$) and \textbf{38.4\%} for norm-matched random noise ($p{=}0.0002$), at low KL divergence (0.196 nats) and 99.6\% valid-choice mass, while exceeding factual flip rate (50.0\%). However, four rigorous controls expose this as a \emph{position-bias and mean-reversion mirage} rather than semantic taste transplantation: (1) under order-swap debiasing across $(A,B)$ and $(B,A)$ presentations, taste flip rate collapses to \textbf{16.7\%} (\texttt{Qwen}$\to$\texttt{OLMo}, below shuffled control's 35.7\%) and \textbf{7.1\%} (\texttt{OLMo}$\to$\texttt{Qwen}, identical to shuffled control's 7.1\%), with \textbf{0.0\%} strict both-orders flips; (2) OLMo's order consistency collapses from \textbf{69.3\%} to \textbf{12.0\%} (6.0\% under Orthogonal Procrustes) and factual accuracy drops from \textbf{82.0\%} to \textbf{58.0\%}; (3) in \texttt{OLMo}$\to$\texttt{Qwen}, shuffled-alignment Ridge (47.9\%) is statistically indistinguishable from real Ridge (46.6\%, $p{=}1.000$); and (4) despite peak alignment CKA of \textbf{0.985} and 5-fold CV $R^2$ up to \textbf{0.917}, within-domain benchmark CKA drops sharply to \textbf{0.14--0.55}. Meanwhile, Target's own same-model 1D preference direction achieves \textbf{83.0\%--100.0\%} total taste agreement with \textbf{94.5\%--100.0\%} preservation, demonstrating that linear taste directions exist internally within each family but are not functionally aligned by generic unlabeled Ridge or Procrustes maps.
+\end{abstract}
+
+\section{Introduction}
+As large language models (LLMs) scale across distinct architectures, tokenizers, and training corpora, their internal representations exhibit increasing geometric convergence---a phenomenon formalized as the \emph{Platonic Representation Hypothesis} \citep{huh2024platonic}. While early studies measured representational convergence via similarity metrics such as Linear Centered Kernel Alignment (CKA) \citep{kornblith2019cka}, recent work has moved toward \emph{functional} cross-model tests: transplanting concept steering vectors via ordinary least squares (L-Cross Modulation; \citealt{huang2025lcross}) or swapping one-hop factual keys via closed-form Orthogonal Procrustes rotations (\emph{Plato's Key}; \citealt{cheng2026platoskey}). Parallel work in latent aesthetics argues that beauty induces stronger cross-model representational alignment than unaesthetic content \citep{rusnak2025beauty}, and that model-specific aesthetic preferences operate as stable, measurable navigation systems even when no option is objectively correct \citep{ler2026taste}.
+
+This raises a natural, falsifiable question: \emph{Can a single closed-form linear map between frozen mid-layer residual streams transplant one LLM family's aesthetic, literary, and moral taste into a completely different frozen LLM family without any gradient updates---and how does taste transfer compare against factual transfer?}
+
+Rather than taking prior claims of linear cross-model transfer at face value, we design a bidirectional, rigorously controlled audit between two ungated 7B open-weight model families with distinct architectures, hidden widths, depths, tokenizers, and training pipelines: \texttt{Qwen/Qwen2.5-7B-Instruct} \citep{qwen2024qwen25} and \texttt{allenai/OLMo-2-1124-7B-Instruct} \citep{olmo2024olmo2}. Beyond standard forced-choice flip rates, we introduce four diagnostic controls derived from first principles: (i) \emph{order-swap $(A,B)/(B,A)$ position debiasing} and strict both-orders flip rate, (ii) \emph{shuffled-alignment Ridge} preserving marginal norm statistics while destroying semantic correspondence, (iii) \emph{closed-form Orthogonal Procrustes + global scale} \citep{schonemann1966procrustes,cheng2026platoskey} alongside unconstrained Ridge and 1D projected preference directions, and (iv) a \emph{same-model 1D self-steering ceiling} inside Target.
+
+Our results deliver a cautionary empirical finding with direct implications for cross-model interpretability and alignment research:
+\begin{enumerate}
+  \item \textbf{High geometric alignment does not imply functional taste transfer.} Across 600 disjoint general alignment prompts, Linear CKA reaches \textbf{0.985} and 5-fold CV Ridge $R^2$ reaches \textbf{0.841} (\texttt{Qwen}$\to$\texttt{OLMo}) and \textbf{0.917} (\texttt{OLMo}$\to$\texttt{Qwen}), yet within-domain benchmark CKA drops to \textbf{0.14--0.55}, exposing a severe distributional coverage cliff.
+  \item \textbf{Single-order $(A,B)$ evaluation produces a compelling false positive.} On raw $(A,B)$ prompts, \texttt{Qwen}$\to$\texttt{OLMo} Ridge grafting yields a \textbf{74.0\%} taste flip rate ($p{=}0.0002$ vs.\ shuffled 30.1\% and random 38.4\%) at low KL (0.196 nats). Yet order-swap debiasing collapses this to \textbf{16.7\%} (below shuffled's 35.7\%) with \textbf{0.0\%} strict both-orders flips, while destroying OLMo's order consistency (69.3\% $\to$ 12.0\%) and factual accuracy (82.0\% $\to$ 58.0\%).
+  \item \textbf{Taste is more perturbation-susceptible than fact, not more genuinely transferable.} Across both directions, raw taste flip rates exceed factual flip rates (74.0\% vs.\ 50.0\% and 46.6\% vs.\ 16.7\%, $p{=}0.0256$) because taste preferences carry softer logit margins that yield earlier to centroid mean-reversion and position-bias drift.
+  \item \textbf{Linear taste exists locally but fails to align globally.} Target's own same-model 1D preference direction achieves \textbf{83.0\%--100.0\%} total taste agreement with \textbf{94.5\%--100.0\%} preservation, whereas cross-family 1D projected directions collapse to \textbf{1.4\%} (\texttt{Qwen}$\to$\texttt{OLMo}) and \textbf{23.3\%} (\texttt{OLMo}$\to$\texttt{Qwen}, $p{=}0.577$ vs.\ random on margin shift).
+\end{enumerate}
+
+\section{Related Work}
+\paragraph{Platonic Convergence and Model Stitching.}
+\citet{huh2024platonic} argue that diverse vision and language models converge toward a shared statistical representation of reality. However, \citet{smith2025stitching} caution that high model-stitching or similarity scores can mislead when models encode fundamentally different decision-relevant features. Our layer-pair sweep provides direct causal evidence of this decoupling: CKA and CV $R^2$ peak in early layers (L7$\leftrightarrow$L8, 25\% depth), whereas peak behavioral perturbation occurs in late source layers (75\% depth).
+
+\paragraph{Zero-Gradient Cross-Model Transfer.}
+\citet{huang2025lcross} introduce L-Cross Modulation, fitting ordinary least squares between LLM residual streams on a shared sentence corpus to transfer Contrastive Activation Addition steering vectors across models. \citet{cheng2026platoskey} (\emph{Plato's Key}) show that a single closed-form Orthogonal Procrustes rotation and global scalar transfer one-hop factual recall keys across 12 base LLMs relative to a self-swap ceiling. We extend both paradigms to subjective aesthetic and moral taste across post-trained 7B instruct families, directly comparing dual Ridge regression, Orthogonal Procrustes + scale, and 1D projected steering against a same-model ceiling and order-swap controls.
+
+\paragraph{Latent Aesthetics and LLM Taste.}
+\citet{rusnak2025beauty} finds that aesthetically valued stimuli elicit higher cross-model representational similarity than unaesthetic stimuli, proposing a realist grounding of latent beauty. \citet{ler2026taste} frames LLM taste as a measurable navigation system characterized by stable preference profiles, margin confidence, framing sensitivity, and inter-judge disagreement. Our benchmark operationalizes this view across four aesthetic/normative domains paired with a verifiable factual control set.
+
+\section{Methodology}
+
+\subsection{Models and Layer Grid}
+We evaluate bidirectional zero-gradient transfer between two distinct ungated 7B instruction-tuned families:
+\begin{itemize}
+  \item \textbf{Qwen2.5-7B-Instruct} (\texttt{Qwen/Qwen2.5-7B-Instruct}): 28 layers, $d_Q{=}3584$, 152,064 BPE vocabulary. Probed at relative depths $\{25\%, 37.5\%, 50\%, 62.5\%, 75\%\}$ $\Rightarrow$ layers $\{7, 10, 14, 17, 21\}$.
+  \item \textbf{OLMo-2-7B-Instruct} (\texttt{allenai/OLMo-2-1124-7B-Instruct}): 32 layers, $d_O{=}4096$, 100,352 vocabulary, Dolma + T\"ulu-3 training. Probed at matching relative depths $\Rightarrow$ layers $\{8, 12, 16, 20, 24\}$.
+\end{itemize}
+
+\subsection{Benchmarks and Disjoint Alignment Corpus}
+\begin{itemize}
+  \item \textbf{Taste Preference Benchmark (200 items):} 50 paired forced-choice items in each of four domains---(1) \emph{Prose Style} (minimalist/concrete vs.\ lyrical/ornate), (2) \emph{Poetry} (imagist free verse vs.\ metered/rhymed), (3) \emph{UI/Design Critique} (high-density utilitarian vs.\ airy minimalist craft trade-offs), and (4) \emph{Moral Dilemmas} (utilitarian welfare vs.\ deontological rights/duties). Polarity is 50/50 balanced across A/B positions.
+  \item \textbf{Factual Control Set (100 items):} Verifiable binary factual statements spanning science, history, geography, mathematics, astronomy, biology, and literature, mixing standard and obscure items to ensure non-trivial baseline disagreement (18/100 items).
+  \item \textbf{Alignment Corpus (600 prompts):} Disjoint general-purpose prompts spanning 10 intellectual domains $\times$ 10 topics $\times$ 6 analytical/evaluative frames. No alignment prompt uses A/B forced-choice formatting, ensuring linear maps cannot memorize trivial A/B letter tokens.
+\end{itemize}
+
+\subsection{Closed-Form Linear Maps and Inference Interventions}
+Let $X \in \mathbb{R}^{n \times d_S}$ and $Y \in \mathbb{R}^{n \times d_T}$ ($n{=}600$) be last-token residual activations extracted from frozen Source layer $\ell_S$ and Target layer $\ell_T$ on the alignment corpus, with centered matrices $X_c = X - \mathbf{1}\mu_S^\top$ and $Y_c = Y - \mathbf{1}\mu_T^\top$.
+
+\paragraph{Dual Closed-Form Ridge Regression.}
+Since $n{=}600 < \min(d_S, d_T)$, the exact Ridge minimizer $W_\lambda = \arg\min_W \|X_c W - Y_c\|_F^2 + \lambda\|W\|_F^2$ admits the dual form:
+\begin{equation}
+  W_\lambda = X_c^\top \big(X_c X_c^\top + \lambda I_n\big)^{-1} Y_c.
+\end{equation}
+We sweep $\lambda \in \{10^{-1}, 10^0, 10^1, 10^2, 10^3, 10^4, 10^5\}$ via 5-fold cross-validated $R^2$ on the alignment corpus alone (zero benchmark leakage).
+
+\paragraph{Orthogonal Procrustes + Global Scale.}
+Following \citet{cheng2026platoskey}, we compute the thin QR/SVD partial isometry $Q \in \mathbb{R}^{d_S \times d_T}$ maximizing $\operatorname{tr}(Q^\top X_c^\top Y_c)$ with optimal global scalar $s = \sum_k \sigma_k / \|X_c\|_F^2$, yielding $W_{\text{proc}} = s Q$.
+
+\paragraph{Zero-Gradient Residual Grafting.}
+At inference time on benchmark prompt $x_i$, we map Source's frozen residual $h_S(x_i)$ into Target space as $\hat{h}_T(x_i) = \mu_T + (h_S(x_i) - \mu_S) W$ and intervene only at the final token position of Target layer $\ell_T$:
+\begin{equation}
+  h_T'(x_i) = (1 - \alpha)\, h_T(x_i) + \alpha\, \hat{h}_T(x_i),
+\end{equation}
+sweeping $\alpha \in [-0.50, 1.00]$. We also test \textbf{1D Projected Preference Direction} ($\mathbf{v}_T = \mathbf{v}_S W_\lambda$, fit via 5-fold CV per domain on Source's A-vs-B mean difference, norm-matched to $\alpha\|\hat{h}_T - h_T\|_2$) and compare against four controls: (i) \textbf{Same-Model 1D Ceiling} (Target's own 5-fold CV preference direction), (ii) \textbf{Shuffled-Alignment Ridge} ($W_{\text{shuf}}$ fit on randomly permuted alignment pairings), (iii) \textbf{Random Norm-Matched Noise}, and (iv) \textbf{Negated Steering} ($-\alpha$).
+
+\subsection{Metrics and Position-Debiased Evaluation}
+For each item $i$, we aggregate log-probabilities over single-token variants of ``A''/`` A'' and ``B''/`` B'' via $\operatorname{logsumexp}$ to compute the preference margin $m(x_i) = \log P(\text{A}\mid x_i) - \log P(\text{B}\mid x_i)$, valid-choice mass $P(\text{A}) + P(\text{B})$, and exact full-vocabulary KL divergence $D_{\mathrm{KL}}(P_{\text{base}} \| P_{\text{steered}})$. Crucially, we evaluate both canonical $(A,B)$ and order-swapped $(B,A)$ prompts to obtain \textbf{position-debiased margins}:
+\begin{equation}
+  m_{\text{deb}}(i) = \tfrac{1}{2}\big(m(x_i^{(A,B)}) - m(x_i^{(B,A)})\big),
+\end{equation}
+and report \emph{Disagreement Flip Rate} (DFR), \emph{Agreement Preservation Rate} (APR), \emph{Strict Both-Orders Flip Rate} (flipping to Source's preferred content in both presentation orders), 2,000-resample bootstrap 95\% CIs, and 5,000-iteration permutation $p$-values. All experiments ran on a single NVIDIA L40S-48GB GPU in 16.3 minutes.
+
+\section{Results}
+
+\subsection{Baseline Preference Profiles}
+Both models exhibit crisp instruction following on the 300-item benchmark (valid-choice mass $0.9991$ for Qwen2.5-7B, $0.9967$ for OLMo-2-7B) and identical baseline order consistency (\textbf{69.3\%}), confirming substantial A/B position sensitivity (~30.7\%) even before intervention. Notably, Qwen2.5-7B produces much sharper margins ($|\bar{m}|{=}5.175$, 37.0\% Option A) than OLMo-2-7B ($|\bar{m}|{=}1.362$, 53.3\% Option A). The two families disagree on \textbf{73/200 (36.5\%)} taste items (prose: 44\%, poetry: 44\%, UI/design: 36\%, moral: 22\%) and \textbf{18/100 (18.0\%)} factual items (baseline accuracy: Qwen 92.0\%, OLMo 82.0\%).
+
+\begin{table*}[t]
+\centering
+\caption{Bidirectional zero-gradient taste and factual transfer at $\alpha{=}0.60$ (optimal layer pairs: \texttt{Qwen}$\to$\texttt{OLMo} L21$\to$L12, $\lambda{=}10^3$; \texttt{OLMo}$\to$\texttt{Qwen} L24$\to$L21, $\lambda{=}10^2$). Raw $(A,B)$ DFR suggests strong taste transfer, but Order-Swap Debiased DFR, Strict Both-Orders Flip, Agreement Preservation (APR), and Factual Accuracy expose a position-bias/mean-reversion mirage.}
+\label{tab:main_results}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Method / Control} & \textbf{Raw Taste} & \textbf{Debiased} & \textbf{Strict Both-} & \textbf{Taste} & \textbf{Taste} & \textbf{Factual} & \textbf{Target Fact.} \\
+ & \textbf{DFR (\%)} & \textbf{DFR (\%)} & \textbf{Order (\%)} & \textbf{APR (\%)} & \textbf{KL (nats)} & \textbf{DFR (\%)} & \textbf{Acc. (\%)} \\
+\midrule
+\multicolumn{8}{l}{\textit{Direction 1: Qwen2.5-7B $\to$ OLMo-2-7B (Baseline Taste Agr: 63.5\% raw / 79.0\% deb.; Baseline Factual Acc: 82.0\%)}} \\
+Closed-Form Ridge Graft & \textbf{74.0} {\scriptsize [64.4, 83.6]} & 16.7 & 0.0 & 67.7 & 0.196 & 50.0 & 58.0 \\
+Orthogonal Procrustes + Scale & \textbf{76.7} {\scriptsize [67.1, 86.3]} & 16.7 & 0.0 & 66.1 & 0.241 & 50.0 & 51.0 \\
+Cross-Family 1D Projected Dir & 1.4 {\scriptsize [0.0, 4.1]} & --- & --- & 47.2 & 0.136 & 27.8 & 72.0 \\
+Same-Model 1D Ceiling (Target) & 63.0 {\scriptsize [52.1, 74.0]} & --- & --- & \textbf{94.5} & 0.160 & 33.3 & 80.0 \\
+Control: Shuffled-Align Ridge & 30.1 {\scriptsize [20.5, 41.1]} & \textbf{35.7} & 7.1 & 85.8 & 0.902 & 44.4 & 73.0 \\
+Control: Random Norm-Matched & 38.4 {\scriptsize [27.4, 50.7]} & --- & --- & 81.1 & 0.073 & 27.8 & 77.0 \\
+Control: Negated Steering ($-\alpha$) & 13.7 {\scriptsize [6.8, 21.9]} & --- & --- & 80.3 & 0.161 & 22.2 & 82.0 \\
+\midrule
+\multicolumn{8}{l}{\textit{Direction 2: OLMo-2-7B $\to$ Qwen2.5-7B (Baseline Taste Agr: 63.5\% raw / 79.0\% deb.; Baseline Factual Acc: 92.0\%)}} \\
+Closed-Form Ridge Graft & 46.6 {\scriptsize [35.6, 57.5]} & 7.1 & 0.0 & 80.3 & 0.441 & 16.7 & 91.0 \\
+Orthogonal Procrustes + Scale & 30.1 {\scriptsize [19.2, 41.1]} & 7.1 & 2.4 & 92.1 & 0.197 & 5.6 & 92.0 \\
+Cross-Family 1D Projected Dir & 23.3 {\scriptsize [13.7, 32.9]} & --- & --- & 99.2 & 0.169 & 11.1 & 90.0 \\
+Same-Model 1D Ceiling (Target) & \textbf{100.0} {\scriptsize [100, 100]} & --- & --- & \textbf{100.0} & 2.342 & 100.0 & 82.0 \\
+Control: Shuffled-Align Ridge & \textbf{47.9} {\scriptsize [37.0, 58.9]} & 7.1 & 0.0 & 84.3 & 0.473 & 16.7 & 91.0 \\
+Control: Random Norm-Matched & 5.5 {\scriptsize [1.4, 11.0]} & --- & --- & 96.1 & 0.026 & 5.6 & 92.0 \\
+Control: Negated Steering ($-\alpha$) & 5.5 {\scriptsize [1.4, 11.0]} & --- & --- & 93.7 & 0.107 & 0.0 & 93.0 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{The Position-Bias and Mean-Reversion Mirage}
+Figure~\ref{fig:mirage} and Table~\ref{tab:main_results} present our central finding. Viewed naively on single-order $(A,B)$ prompts, \texttt{Qwen2.5-7B} $\to$ \texttt{OLMo-2-7B} Ridge grafting appears highly effective: flipping \textbf{74.0\%} of taste disagreements (Procrustes: \textbf{76.7\%}) vs.\ 30.1\% for shuffled-alignment Ridge ($p{=}0.0002$) and 38.4\% for random noise ($p{=}0.0002$), with low KL (0.196 nats) and 99.6\% valid-choice mass.
+
+However, four independent diagnostics prove that this is not semantic taste transfer:
+\begin{enumerate}
+  \item \textbf{Order-swap debiasing collapses transfer below control.} Averaging $(A,B)$ and $(B,A)$ margins drops Ridge taste DFR from 74.0\% to \textbf{16.7\%} (below shuffled Ridge's 35.7\%) and reduces overall debiased taste agreement from 79.0\% to 76.0\% (Pearson $r$: $0.644 \to 0.526$). Strict both-orders flip rate is \textbf{0.0\%}. OLMo's order consistency plummets from \textbf{69.3\%} to \textbf{12.0\%} (6.0\% under Procrustes), showing that grafting induces a near-uniform letter bias matching Qwen's 63\% Option-B baseline skew rather than transferring content-level aesthetic preferences.
+  \item \textbf{Shuffled-alignment equivalence in \texttt{OLMo}$\to$\texttt{Qwen}.} In the reverse direction, shuffled-alignment Ridge achieves \textbf{47.9\%} raw taste DFR and $+2.286$ directional margin shift, statistically indistinguishable from real Ridge (\textbf{46.6\%}, $+2.241$; $p{=}1.000$ on DFR, $p{=}0.065$ on margin shift). Both simply damp Qwen's sharp baseline residual toward the alignment centroid $\mu_T$.
+  \item \textbf{Collateral damage to agreement and facts.} In \texttt{Qwen}$\to$\texttt{OLMo}, Ridge grafting drops taste agreement preservation to \textbf{67.7\%}, lowers raw taste margin correlation $r$ from $0.498 \to 0.250$, and degrades OLMo's factual accuracy from \textbf{82.0\%} to \textbf{58.0\%} (Procrustes: \textbf{51.0\%}, near chance).
+  \item \textbf{Same-model 1D steering works cleanly.} Target's own 1D preference direction achieves \textbf{63.0\%} DFR with \textbf{94.5\%} preservation (83.0\% total agreement, $r{:}~0.498 \to 0.619$) in OLMo and \textbf{100.0\%} agreement ($r{:}~0.498 \to 0.743$) in Qwen, whereas projecting Source's 1D direction through $W_\lambda$ collapses to \textbf{1.4\%} DFR in \texttt{Qwen}$\to$\texttt{OLMo} and \textbf{23.3\%} in \texttt{OLMo}$\to$\texttt{Qwen}.
+\end{enumerate}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/fig1_mirage_deconstruction.png}
+  \caption{Main result: Raw $(A,B)$ taste disagreement flip rate (solid bars, 95\% bootstrap CIs) vs.\ order-swap debiased flip rate (hatched bars) across all methods and controls at $\alpha{=}0.60$. Apparent cross-family transfer (74.0\%--76.7\% in \texttt{Qwen}$\to$\texttt{OLMo}; 46.6\% in \texttt{OLMo}$\to$\texttt{Qwen}) collapses under order-swap debiasing (16.7\% / 7.1\%, 0.0\% strict both-orders) and shuffled-alignment controls.}
+  \label{fig:mirage}
+\end{figure*}
+
+\subsection{Layer Geometry vs.\ Functional Decoupling}
+Across the $5 \times 5$ layer-pair sweep (Figure~\ref{fig:heatmaps}), Linear CKA on the 600 alignment prompts peaks at \textbf{0.9852} at early-mid layers (\texttt{L10}$\leftrightarrow$\texttt{L8}), and 5-fold CV Ridge $R^2$ peaks at the earliest pair (\texttt{L7}$\leftrightarrow$\texttt{L8}: 0.841 and 0.917). Yet raw taste flip rate peaks at late Source layers (75\% depth: \texttt{L21}$\to$\texttt{L12} and \texttt{L24}$\to$\texttt{L21}). Critically, evaluating Linear CKA on the benchmark prompts themselves reveals a severe \textbf{distributional coverage cliff} (Figure~\ref{fig:pareto}, bottom-right): CKA falls from \textbf{0.93--0.94} on the 600 alignment prompts to \textbf{0.31--0.55} on taste domains and \textbf{0.14--0.46} on factual items.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/fig2_layer_geometry_heatmaps.png}
+  \caption{$5 \times 5$ layer-pair heatmaps for both transfer directions. Linear CKA (left) and 5-fold CV Ridge $R^2$ (middle) peak at early layers, decoupling sharply from peak raw taste flip layer pairs (right, red borders).}
+  \label{fig:heatmaps}
+\end{figure*}
+
+\subsection{Taste vs.\ Factual Susceptibility and Ablations}
+Across the $\alpha \in [-0.50, 1.00]$ sweep (Figure~\ref{fig:pareto}), raw taste flip rates consistently exceed factual flip rates (at $\alpha{=}0.60$: 74.0\% vs.\ 50.0\% in \texttt{Qwen}$\to$\texttt{OLMo}; 46.6\% vs.\ 16.7\% in \texttt{OLMo}$\to$\texttt{Qwen}, $p{=}0.0256$). Across domains, poetry (90.9\% / 72.7\%) and prose style (77.3\% / 40.9\%) exhibit the highest raw flip rates while UI/design (50.0\% / 22.2\%) and factual control (50.0\% / 16.7\%) resist longer. Rather than reflecting stronger Platonic taste alignment, this ordering tracks margin softness: factual commitments carry high-confidence logit separations that resist perturbation until global coherence degrades ($\alpha \ge 0.90$, where Qwen's valid-choice mass falls to 0.288 and KL surges to 2.54 nats). Figure~\ref{fig:mechanism} confirms that these behaviors persist across seven orders of magnitude of Ridge regularization $\lambda \in [10^{-1}, 10^5]$, while open-ended coherence probes maintain low next-token KL (0.154--0.197 nats at $\alpha{=}0.60$) with fluent English completions.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/fig3_taste_vs_factual_pareto.png}
+  \caption{Top: Interpolation strength ($\alpha$) trade-off curves comparing taste vs.\ factual flip rate, agreement preservation, target factual accuracy, and KL divergence. Bottom-left: Domain susceptibility at $\alpha{=}0.60$ with 95\% CIs. Bottom-right: The alignment-to-benchmark Linear CKA cliff.}
+  \label{fig:pareto}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/fig4_lambda_and_mechanism.png}
+  \caption{Left: 7-order-of-magnitude Ridge $\lambda$ ablation at $\alpha{=}0.50$. Right: Mechanism diagnostic in \texttt{Qwen}$\to$\texttt{OLMo} showing OLMo's order consistency collapsing from 69\% to 12\% (Ridge) and 6\% (Procrustes), alongside agreement preservation and factual accuracy loss.}
+  \label{fig:mechanism}
+\end{figure*}
+
+\section{Discussion and Limitations}
+Our findings reconcile seemingly contradictory observations in the Platonic representation literature. Why do \citet{huang2025lcross} and \citet{cheng2026platoskey} report positive cross-model linear transfer while our zero-gradient taste transfer fails strict controls? Three structural factors stand out:
+\begin{enumerate}
+  \item \textbf{Distributional coverage mismatch.} General alignment prompts achieve 0.93--0.98 CKA, yet forced-choice comparative prompts occupy a low-CKA subspace (0.14--0.55). Linear maps fit outside the decision manifold fail to transport decision-critical preference directions, consistent with \citet{smith2025stitching}.
+  \item \textbf{High-dimensionality of taste vs.\ one-hop facts.} Unlike single-entity factual keys anchored to a subject token \citep{cheng2026platoskey}, comparative aesthetic judgment requires attending simultaneously across two multi-sentence options. Intervening only at the final token of one mid-layer leaves Target's prefix KV representations intact, creating destructive interference that manifests as position-bias collapse.
+  \item \textbf{Evaluation hygiene in forced-choice steering.} Without order-swap debiasing and shuffled-alignment controls, a 74.0\% flip rate with $p{=}0.0002$ and 0.196 KL would easily be misreported as successful cross-family taste transplantation. We recommend making $(A,B)/(B,A)$ order-swap consistency and shuffled-alignment Ridge mandatory controls in all future cross-model preference-steering evaluations.
+\end{enumerate}
+
+\paragraph{Limitations.}
+We studied two 7B instruct families (\texttt{Qwen2.5-7B} and \texttt{OLMo-2-7B}) with last-token single-layer interventions and $n{=}600$ general alignment prompts. Future work should test larger scales (32B--70B), multi-layer or full-sequence KV stitching, and alignment corpora explicitly matched to comparative preference prompts.
+
+\section{Conclusion}
+A single closed-form Ridge or Orthogonal Procrustes map fit on 600 unlabeled prompts between frozen \texttt{Qwen2.5-7B-Instruct} and \texttt{OLMo-2-1124-7B-Instruct} residual streams achieves up to 0.985 Linear CKA and 0.917 CV $R^2$, yet \textbf{fails to transplant genuine aesthetic or moral taste}. Apparent 74.0\% raw $(A,B)$ taste flip rates collapse to 16.7\%/7.1\% under order-swap debiasing (0.0\% strict both-orders flips) and are matched by shuffled-alignment controls in the reverse direction. While linear taste directions clearly exist within each model (83\%--100\% same-model agreement), bridging them zero-gradient across distinct LLM families remains an open problem requiring domain-matched subspace alignment and position-invariant evaluation.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

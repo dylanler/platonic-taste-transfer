@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+.math-block {
+  font-family: "Newsreader", Georgia, serif;
+  font-style: italic;
+}
